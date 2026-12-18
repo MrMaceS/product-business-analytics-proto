@@ -1,0 +1,7 @@
+{
+  "name": "expim-ui-check",
+  "private": true,
+  "description": "Необязательная проверка JS дашборда в jsdom (не браузер). Запуск: см. README, раздел «Для разработчика»",
+  "scripts": { "check": "node ui_check.js" },
+  "devDependencies": { "jsdom": "^24.0.0" }
+}

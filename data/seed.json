@@ -1,0 +1,25 @@
+{
+  "products": [
+    {"sku": "A", "name": "Товар А"},
+    {"sku": "B", "name": "Товар Б"}
+  ],
+  "marketplaces": [
+    {"code": "ozon", "name": "Ozon"},
+    {"code": "wb", "name": "Wildberries"}
+  ],
+  "receipts": [
+    {"date": "2026-12-01", "product_sku": "A", "qty": 1, "price_kopecks": 80000},
+    {"date": "2026-12-03", "product_sku": "A", "qty": 3, "price_kopecks": 100000},
+    {"date": "2026-12-04", "product_sku": "B", "qty": 5, "price_kopecks": 60000}
+  ],
+  "sales": [
+    {"date": "2026-12-05", "marketplace_code": "ozon", "product_sku": "A", "qty": 2, "price_kopecks": 150000},
+    {"date": "2026-12-06", "marketplace_code": "wb", "product_sku": "A", "qty": 1, "price_kopecks": 150000},
+    {"date": "2026-12-07", "marketplace_code": "ozon", "product_sku": "B", "qty": 2, "price_kopecks": 120000}
+  ],
+  "expenses": [
+    {"marketplace_code": "ozon", "product_sku": "A", "commission_kopecks": 30000, "logistics_kopecks": 10000, "ads_kopecks": 15000},
+    {"marketplace_code": "wb", "product_sku": "A", "commission_kopecks": 15000, "logistics_kopecks": 5000, "ads_kopecks": 10000},
+    {"marketplace_code": "ozon", "product_sku": "B", "commission_kopecks": 24000, "logistics_kopecks": 12000, "ads_kopecks": 8000}
+  ]
+}

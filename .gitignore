@@ -1,0 +1,25 @@
+# окружение
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# база данных
+*.db
+
+# покрытие
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# IDE / ОС
+.idea/
+.vscode/
+.DS_Store
+node_modules/

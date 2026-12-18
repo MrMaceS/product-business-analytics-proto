@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EXPIM — управленческая аналитика</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #EEF1EC; --surface: #FBFCFA; --ink: #17262B; --muted: #5D6E70; --line: #D5DBD4;
+    --profit: #0B6E5C; --cost: #8A9A9C; --exp: #B5651D; --loss: #A63A32; --focus: #1F5FBF;
+    --radius: 6px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  .num { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  header { display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: end; justify-content: space-between;
+           padding: 24px clamp(16px, 4vw, 48px) 16px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+  h1 small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+                  border-radius: var(--radius); padding: 7px 10px; min-width: 0; }
+  button { font: inherit; cursor: pointer; border-radius: var(--radius); }
+  .btn { background: var(--ink); color: #fff; border: 0; padding: 8px 14px; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn.danger { color: var(--loss); }
+  main { padding: 0 clamp(16px, 4vw, 48px) 48px; display: grid; gap: 20px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+
+  .kpis { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 12px; }
+  .kpi { text-align: left; background: var(--surface); border: 1px solid var(--line); padding: 14px 16px; color: inherit; }
+  .kpi:hover { border-color: var(--ink); }
+  .kpi .l { display: block; font-size: 13px; color: var(--muted); }
+  .kpi .v { display: block; font-size: 22px; font-weight: 600; margin-top: 2px; }
+  .kpi.profit { border-left: 5px solid var(--profit); }
+  .kpi.profit .v { font-size: 38px; color: var(--profit); letter-spacing: -0.02em; }
+  .kpi.profit.neg { border-left-color: var(--loss); } .kpi.profit.neg .v { color: var(--loss); }
+  .kpi .s { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  .split { margin-top: 4px; }
+  .splitbar { display: flex; height: 34px; border-radius: var(--radius); overflow: hidden; background: var(--line); }
+  .splitbar button { border: 0; border-radius: 0; color: #fff; font-size: 13px; font-weight: 600; min-width: 0;
+                     overflow: hidden; white-space: nowrap; }
+  .splitbar button:hover { filter: brightness(1.12); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+
+  .charts { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+  .chartbox { position: relative; height: 280px; }
+
+  nav.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+  nav.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; color: var(--muted); }
+  nav.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+
+  .tablewrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-weight: 600; font-size: 13px; color: var(--muted); }
+  th:first-child, td:first-child, th.left, td.left { text-align: left; }
+  tfoot td { font-weight: 600; border-bottom: 0; }
+  .cell { background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline dotted var(--muted);
+          text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
+  .cell:hover { color: var(--profit); text-decoration-style: solid; }
+  .neg { color: var(--loss); }
+  .empty { color: var(--muted); padding: 16px 0; }
+
+  .forms { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; }
+  form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  form .wide { grid-column: 1 / -1; }
+  form .actions { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
+
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: #fff;
+           padding: 10px 16px; border-radius: var(--radius); max-width: 90vw; display: none; z-index: 20; }
+  #toast.err { background: var(--loss); }
+
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); padding: 0; width: min(920px, 94vw);
+           max-height: 86vh; background: var(--surface); color: var(--ink); }
+  dialog::backdrop { background: rgba(23, 38, 43, .45); }
+  .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .dlg-head h2 { margin: 0; }
+  .dlg-body { padding: 8px 18px 18px; overflow: auto; max-height: calc(86vh - 64px); }
+
+  @media (max-width: 980px) { .kpis { grid-template-columns: 1fr 1fr; } .kpi.profit { grid-column: 1 / -1; }
+                              .charts, .forms { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>EXPIM <small>Прибыль по товарам и площадкам, себестоимость по FIFO</small></h1>
+  <div class="filters">
+    <label>С даты <input type="date" id="from"></label>
+    <label>По дату <input type="date" id="to"></label>
+    <button class="btn ghost" id="clear">Весь период</button>
+    <button class="btn ghost danger" id="reset">Сбросить данные</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis" id="kpis" aria-label="Ключевые показатели"></section>
+
+  <section class="panel">
+    <h2>Из чего складывается выручка</h2>
+    <div class="splitbar" id="splitbar"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="charts">
+    <div class="panel"><h2>Структура выручки по товарам</h2><div class="chartbox"><canvas id="chartProducts"></canvas></div></div>
+    <div class="panel"><h2>Расходы площадок</h2><div class="chartbox"><canvas id="chartExpenses"></canvas></div></div>
+  </section>
+
+  <section class="panel">
+    <nav class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="products" aria-selected="true">Товары</button>
+      <button role="tab" data-tab="marketplaces" aria-selected="false">Площадки</button>
+      <button role="tab" data-tab="stock" aria-selected="false">Остатки и поступления</button>
+      <button role="tab" data-tab="sales" aria-selected="false">Продажи</button>
+      <button role="tab" data-tab="ops" aria-selected="false">Добавить операцию</button>
+    </nav>
+    <div id="tab-products" class="tablewrap"></div>
+    <div id="tab-marketplaces" class="tablewrap" hidden></div>
+    <div id="tab-stock" hidden></div>
+    <div id="tab-sales" hidden></div>
+    <div id="tab-ops" hidden>
+      <div class="forms" style="margin-top:16px">
+        <div>
+          <h2>Поступление товара</h2>
+          <form id="formReceipt">
+            <label>Дата <input type="date" name="date" required></label>
+            <label>Товар <select name="product_sku" class="skuSelect" required></select></label>
+            <label>Количество, шт <input type="number" name="qty" min="1" step="1" required></label>
+            <label>Цена за штуку, ₽ <input type="number" name="price" min="0" step="0.01" required></label>
+            <div class="actions"><button class="btn" type="submit">Добавить поступление</button></div>
+          </form>
+        </div>
+        <div>
+          <h2>Продажа</h2>
+          <form id="formSale">
+            <label>Дата <input type="date" name="date" required></label>
+            <label>Площадка <select name="marketplace_code" id="mpSelect" required></select></label>
+            <label>Товар <select name="product_sku" class="skuSelect" required></select></label>
+            <label>Количество, шт <input type="number" name="qty" min="1" step="1" required></label>
+            <label>Цена за штуку, ₽ <input type="number" name="price" min="0" step="0.01" required></label>
+            <label>Комиссия, ₽ <input type="number" name="commission" min="0" step="0.01" value="0"></label>
+            <label>Логистика, ₽ <input type="number" name="logistics" min="0" step="0.01" value="0"></label>
+            <label>Реклама, ₽ <input type="number" name="ads" min="0" step="0.01" value="0"></label>
+            <div class="actions"><button class="btn" type="submit">Добавить продажу</button></div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <div class="dlg-head"><h2 id="dlgTitle"></h2><button class="btn ghost" id="dlgClose">Закрыть</button></div>
+  <div class="dlg-body" id="dlgBody"></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rub = k => (k / 100).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + '\u00a0₽';
+const pct = v => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '\u00a0%';
+const toKop = v => Math.round((parseFloat(v) || 0) * 100);
+const EXP_LABEL = { commission: 'Комиссия', logistics: 'Логистика', ads: 'Реклама' };
+const COLORS = { cogs: '#8A9A9C', exp: '#B5651D', profit: '#0B6E5C', loss: '#A63A32' };
+
+const state = { from: '', to: '', charts: {} };
+
+/* ---------- API ---------- */
+function qs(extra = {}) {
+  const p = new URLSearchParams();
+  if (state.from) p.set('from', state.from);
+  if (state.to) p.set('to', state.to);
+  for (const [k, v] of Object.entries(extra)) if (v) p.set(k, v);
+  const s = p.toString();
+  return s ? '?' + s : '';
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Ошибка запроса (' + r.status + ')');
+  return data;
+}
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+
+let toastTimer;
+function toast(msg, isErr) {
+  const t = $('#toast'); t.textContent = msg; t.className = isErr ? 'err' : ''; t.style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.display = 'none', 4500);
+}
+
+/* ---------- клик по числу -> детализация ---------- */
+function drill(metric, opts = {}, label = '') {
+  const attrs = `data-metric="${metric}"` + (opts.product ? ` data-product="${esc(opts.product)}"` : '')
+    + (opts.marketplace ? ` data-mp="${esc(opts.marketplace)}"` : '') + (opts.type ? ` data-type="${opts.type}"` : '')
+    + ` data-label="${esc(label)}"`;
+  return attrs;
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-metric]');
+  if (el) openDrill(el.dataset.metric, { product: el.dataset.product, marketplace: el.dataset.mp, type: el.dataset.type }, el.dataset.label);
+});
+
+const METRIC_TITLE = { revenue: 'Выручка', cogs: 'Себестоимость (FIFO)', expenses: 'Расходы площадок', profit: 'Прибыль' };
+const COLS = {
+  revenue: [['Дата', r => r.date, 'left'], ['Продажа', r => '№' + r.sale_id, 'left'], ['Товар', r => r.product_name, 'left'],
+            ['Площадка', r => r.marketplace_name, 'left'], ['Шт', r => r.qty], ['Цена', r => rub(r.price_kopecks)], ['Сумма', r => rub(r.amount_kopecks)]],
+  cogs: [['Дата продажи', r => r.date, 'left'], ['Продажа', r => '№' + r.sale_id, 'left'], ['Товар', r => r.product_name, 'left'],
+         ['Площадка', r => r.marketplace_name, 'left'], ['Партия', r => '№' + r.receipt_id + ' от ' + r.receipt_date, 'left'],
+         ['Шт', r => r.qty], ['Цена партии', r => rub(r.unit_cost_kopecks)], ['Сумма', r => rub(r.amount_kopecks)]],
+  expenses: [['Дата', r => r.date, 'left'], ['Статья', r => EXP_LABEL[r.type] || r.type, 'left'], ['Товар', r => r.product_name || '—', 'left'],
+             ['Площадка', r => r.marketplace_name || '—', 'left'], ['Продажа', r => r.sale_id ? '№' + r.sale_id : '—', 'left'], ['Сумма', r => rub(r.amount_kopecks)]],
+  profit: [['Дата', r => r.date, 'left'],
+           ['Статья', r => r.type === 'revenue' ? 'Выручка' : r.type === 'cogs' ? 'Себестоимость' : (EXP_LABEL[r.expense_type] || 'Расход'), 'left'],
+           ['Товар', r => r.product_name || '—', 'left'], ['Площадка', r => r.marketplace_name || '—', 'left'], ['Сумма', r => rub(r.amount_kopecks)]],
+};
+
+async function openDrill(metric, opts, label) {
+  $('#dlgTitle').textContent = (METRIC_TITLE[metric] || metric) + (label ? ': ' + label : '');
+  $('#dlgBody').innerHTML = '<p class="empty">Загрузка…</p>';
+  if (!$('#dlg').open) $('#dlg').showModal();
+  try {
+    const rows = await api('/api/drilldown' + qs({ metric, product: opts.product, marketplace: opts.marketplace, type: opts.type }));
+    if (!rows.length) { $('#dlgBody').innerHTML = '<p class="empty">За выбранный период операций нет.</p>'; return; }
+    const cols = COLS[metric];
+    const total = rows.reduce((s, r) => s + r.amount_kopecks, 0);
+    $('#dlgBody').innerHTML = '<div class="tablewrap"><table><thead><tr>' +
+      cols.map(c => `<th class="${c[2] || ''}">${c[0]}</th>`).join('') + '</tr></thead><tbody>' +
+      rows.map(r => '<tr>' + cols.map(c => `<td class="num ${c[2] || ''}${c[0] === 'Сумма' && r.amount_kopecks < 0 ? ' neg' : ''}">${esc(c[1](r))}</td>`).join('') + '</tr>').join('') +
+      `</tbody><tfoot><tr><td class="left" colspan="${cols.length - 1}">Итого, строк: ${rows.length}</td><td class="num ${total < 0 ? 'neg' : ''}">${rub(total)}</td></tr></tfoot></table></div>`;
+  } catch (err) { $('#dlgBody').innerHTML = `<p class="empty neg">${esc(err.message)}</p>`; }
+}
+
+/* ---------- рендер ---------- */
+function renderKpis(s) {
+  const neg = s.profit_kopecks < 0;
+  $('#kpis').innerHTML = `
+    <button class="kpi profit ${neg ? 'neg' : ''}" ${drill('profit')}><span class="l">Прибыль</span><span class="v num">${rub(s.profit_kopecks)}</span><span class="s">маржа ${pct(s.margin_percent)}</span></button>
+    <button class="kpi" ${drill('revenue')}><span class="l">Выручка</span><span class="v num">${rub(s.revenue_kopecks)}</span></button>
+    <button class="kpi" ${drill('cogs')}><span class="l">Себестоимость FIFO</span><span class="v num">${rub(s.cogs_kopecks)}</span></button>
+    <button class="kpi" ${drill('expenses')}><span class="l">Расходы площадок</span><span class="v num">${rub(s.expenses_kopecks)}</span></button>
+    <button class="kpi" id="kpiStock"><span class="l">Остатки на складе</span><span class="v num">${rub(s.stock_value_kopecks)}</span><span class="s">на сегодня, не зависит от периода</span></button>`;
+  $('#kpiStock').onclick = () => selectTab('stock');
+}
+
+function renderSplit(s) {
+  const rev = s.revenue_kopecks;
+  if (rev <= 0) { $('#splitbar').innerHTML = ''; $('#legend').innerHTML = '<span class="empty">Нет продаж за выбранный период.</span>'; return; }
+  const parts = [
+    ['cogs', 'Себестоимость', s.cogs_kopecks, COLORS.cogs, drill('cogs')],
+    ['exp', 'Расходы площадок', s.expenses_kopecks, COLORS.exp, drill('expenses')],
+    ['profit', s.profit_kopecks < 0 ? 'Убыток' : 'Прибыль', Math.max(s.profit_kopecks, 0), s.profit_kopecks < 0 ? COLORS.loss : COLORS.profit, drill('profit')],
+  ];
+  const base = Math.max(rev, s.cogs_kopecks + s.expenses_kopecks);
+  $('#splitbar').innerHTML = parts.filter(p => p[2] > 0).map(p =>
+    `<button style="width:${(p[2] / base * 100).toFixed(2)}%;background:${p[3]}" ${p[4]} title="${p[1]}: ${rub(p[2])}">${(p[2] / rev * 100).toFixed(0)}%</button>`).join('');
+  $('#legend').innerHTML = parts.map(p => `<span><i class="dot" style="background:${p[3]}"></i>${p[1]} ${rub(p[0] === 'profit' ? s.profit_kopecks : p[2])}</span>`).join('');
+}
+
+function makeChart(id, config) {
+  const canvas = $('#' + id);
+  if (typeof Chart === 'undefined') {
+    // Без интернета Chart.js не загружается: прячем холст (не удаляем его, иначе следующее
+    // обновление данных упадёт) и показываем подсказку. Таблицы и показатели работают.
+    canvas.hidden = true;
+    if (!canvas.parentElement.querySelector('.chartmsg')) {
+      const msg = document.createElement('p');
+      msg.className = 'empty chartmsg';
+      msg.textContent = 'График не загрузился: Chart.js подключается с CDN, нужен интернет. Таблицы и показатели работают.';
+      canvas.parentElement.appendChild(msg);
+    }
+    return;
+  }
+  if (state.charts[id]) state.charts[id].destroy();
+  state.charts[id] = new Chart(canvas, config);
+}
+
+function renderCharts(products, s) {
+  makeChart('chartProducts', {
+    type: 'bar',
+    data: { labels: products.map(p => p.name),
+      datasets: [
+        { label: 'Себестоимость', data: products.map(p => p.cogs_kopecks / 100), backgroundColor: COLORS.cogs },
+        { label: 'Расходы площадок', data: products.map(p => p.expenses_kopecks / 100), backgroundColor: COLORS.exp },
+        { label: 'Прибыль', data: products.map(p => p.profit_kopecks / 100), backgroundColor: COLORS.profit } ] },
+    options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: v => v + ' ₽' } } },
+      plugins: { tooltip: { callbacks: { label: c => c.dataset.label + ': ' + c.parsed.y.toLocaleString('ru-RU') + ' ₽' } } } },
+  });
+  const types = ['commission', 'logistics', 'ads'];
+  const vals = types.map(t => s[t + '_kopecks'] / 100);
+  makeChart('chartExpenses', {
+    type: 'doughnut',
+    data: { labels: types.map(t => EXP_LABEL[t]), datasets: [{ data: vals, backgroundColor: ['#B5651D', '#D9A441', '#6F7F5B'] }] },
+    options: { responsive: true, maintainAspectRatio: false,
+      onClick: (_, els) => { if (els.length) openDrill('expenses', { type: types[els[0].index] }, EXP_LABEL[types[els[0].index]]); },
+      plugins: { tooltip: { callbacks: { label: c => c.label + ': ' + c.parsed.toLocaleString('ru-RU') + ' ₽' } } } },
+  });
+}
+
+function reportTable(rows, keyField, keyAttr, head) {
+  if (!rows.length) return '<p class="empty">Нет данных.</p>';
+  const cell = (metric, r, v) => `<button class="cell ${v < 0 ? 'neg' : ''}" ${drill(metric, { [keyAttr]: r[keyField] }, r.name)}>${rub(v)}</button>`;
+  const tot = k => rows.reduce((s, r) => s + r[k], 0);
+  const revT = tot('revenue_kopecks'), profT = tot('profit_kopecks');
+  return `<table><thead><tr><th>${head}</th><th>Выручка</th><th>Себестоимость</th><th>Расходы</th><th>Прибыль</th><th>Маржа</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${esc(r.name)}</td><td>${cell('revenue', r, r.revenue_kopecks)}</td><td>${cell('cogs', r, r.cogs_kopecks)}</td>
+      <td>${cell('expenses', r, r.expenses_kopecks)}</td><td>${cell('profit', r, r.profit_kopecks)}</td>
+      <td class="num ${r.margin_percent < 0 ? 'neg' : ''}">${pct(r.margin_percent)}</td></tr>`).join('') +
+    `</tbody><tfoot><tr><td>Итого</td><td class="num">${rub(revT)}</td><td class="num">${rub(tot('cogs_kopecks'))}</td><td class="num">${rub(tot('expenses_kopecks'))}</td>
+      <td class="num ${profT < 0 ? 'neg' : ''}">${rub(profT)}</td><td class="num">${pct(revT > 0 ? profT * 100 / revT : 0)}</td></tr></tfoot></table>`;
+}
+
+function renderStock(stock, receipts) {
+  $('#tab-stock').innerHTML = `
+    <h2 style="margin-top:16px">Остатки по товарам</h2><div class="tablewrap"><table><thead><tr><th>Товар</th><th>Шт</th><th>Оценка по FIFO</th></tr></thead><tbody>` +
+    stock.summary.map(r => `<tr><td>${esc(r.name)}</td><td class="num">${r.qty}</td><td class="num">${rub(r.value_kopecks)}</td></tr>`).join('') +
+    `</tbody></table></div><h2 style="margin-top:20px">Нераспроданные партии</h2>` +
+    (stock.batches.length ? `<div class="tablewrap"><table><thead><tr><th>Партия</th><th>Дата</th><th>Товар</th><th>Осталось, шт</th><th>Цена</th><th>Стоимость</th></tr></thead><tbody>` +
+      stock.batches.map(b => `<tr><td>№${b.id}</td><td class="left">${b.date}</td><td class="left">${esc(b.product_name)}</td><td class="num">${b.qty}</td><td class="num">${rub(b.unit_price_kopecks)}</td><td class="num">${rub(b.total_value_kopecks)}</td></tr>`).join('') +
+      '</tbody></table></div>' : '<p class="empty">Все партии распроданы.</p>') +
+    `<h2 style="margin-top:20px">Все поступления</h2><div class="tablewrap"><table><thead><tr><th>Партия</th><th>Дата</th><th>Товар</th><th>Принято, шт</th><th>Цена</th><th>Осталось, шт</th></tr></thead><tbody>` +
+    receipts.map(r => `<tr><td>№${r.id}</td><td class="left">${r.date}</td><td class="left">${esc(r.name)}</td><td class="num">${r.qty}</td><td class="num">${rub(r.price_kopecks)}</td><td class="num">${r.remaining_qty}</td></tr>`).join('') +
+    '</tbody></table></div>';
+}
+
+function renderSales(sales) {
+  $('#tab-sales').innerHTML = '<h2 style="margin-top:16px">Все продажи</h2>' + (sales.length
+    ? '<div class="tablewrap"><table><thead><tr><th>№</th><th>Дата</th><th>Площадка</th><th>Товар</th><th>Шт</th><th>Цена</th><th>Сумма</th></tr></thead><tbody>' +
+      sales.map(r => `<tr><td>№${r.id}</td><td class="left">${r.date}</td><td class="left">${esc(r.marketplace_name)}</td><td class="left">${esc(r.product_name)}</td><td class="num">${r.qty}</td><td class="num">${rub(r.price_kopecks)}</td><td class="num">${rub(r.qty * r.price_kopecks)}</td></tr>`).join('') +
+      '</tbody></table></div><p class="empty">Список не зависит от выбранного периода. Расходы и себестоимость каждой продажи видны в детализации (клик по числу).</p>'
+    : '<p class="empty">Продаж пока нет.</p>');
+}
+
+let selectsReady = false;
+function fillSelects(products, mps) {
+  if (selectsReady) return; selectsReady = true;
+  document.querySelectorAll('.skuSelect').forEach(sel => sel.innerHTML = products.map(p => `<option value="${esc(p.sku)}">${esc(p.name)}</option>`).join(''));
+  $('#mpSelect').innerHTML = mps.map(m => `<option value="${esc(m.code)}">${esc(m.name)}</option>`).join('');
+  const today = new Date().toISOString().slice(0, 10);
+  document.querySelectorAll('form input[type=date]').forEach(i => { if (!i.value) i.value = today; });
+}
+
+async function loadAll() {
+  try {
+    const [summary, products, mps, stock, receipts, sales] = await Promise.all([
+      api('/api/summary' + qs()), api('/api/products' + qs()), api('/api/marketplaces' + qs()), api('/api/stock'), api('/api/receipts'), api('/api/sales')]);
+    renderKpis(summary); renderSplit(summary); renderCharts(products, summary);
+    $('#tab-products').innerHTML = reportTable(products.map(p => ({ ...p, key: p.sku })), 'sku', 'product', 'Товар');
+    $('#tab-marketplaces').innerHTML = reportTable(mps, 'code', 'marketplace', 'Площадка');
+    renderStock(stock, receipts);
+    renderSales(sales);
+    fillSelects(products, mps);
+  } catch (err) { toast(err.message, true); }
+}
+
+/* ---------- вкладки, фильтр, формы ---------- */
+function selectTab(name) {
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === name));
+  ['products', 'marketplaces', 'stock', 'sales', 'ops'].forEach(t => $('#tab-' + t).hidden = t !== name);
+  if (name === 'stock') $('#tab-stock').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) selectTab(b.dataset.tab); });
+
+for (const id of ['from', 'to']) $('#' + id).addEventListener('change', e => { state[id] = e.target.value; loadAll(); });
+$('#clear').onclick = () => { state.from = state.to = ''; $('#from').value = $('#to').value = ''; loadAll(); };
+$('#dlgClose').onclick = () => $('#dlg').close();
+$('#dlg').addEventListener('click', e => { if (e.target === $('#dlg')) $('#dlg').close(); });
+
+$('#reset').onclick = async () => {
+  if (!confirm('Удалить все введённые данные и вернуть исходный набор?')) return;
+  try { await post('/api/reset'); toast('Данные сброшены к исходным'); loadAll(); } catch (err) { toast(err.message, true); }
+};
+
+$('#formReceipt').addEventListener('submit', async e => {
+  e.preventDefault(); const f = new FormData(e.target);
+  try {
+    await post('/api/receipts', { date: f.get('date'), product_sku: f.get('product_sku'), qty: parseInt(f.get('qty'), 10), price_kopecks: toKop(f.get('price')) });
+    toast('Поступление добавлено'); e.target.qty.value = ''; e.target.price.value = ''; loadAll();
+  } catch (err) { toast(err.message, true); }
+});
+
+$('#formSale').addEventListener('submit', async e => {
+  e.preventDefault(); const f = new FormData(e.target);
+  try {
+    await post('/api/sales', { date: f.get('date'), marketplace_code: f.get('marketplace_code'), product_sku: f.get('product_sku'),
+      qty: parseInt(f.get('qty'), 10), price_kopecks: toKop(f.get('price')),
+      commission_kopecks: toKop(f.get('commission')), logistics_kopecks: toKop(f.get('logistics')), ads_kopecks: toKop(f.get('ads')) });
+    toast('Продажа добавлена'); e.target.qty.value = ''; e.target.price.value = ''; loadAll();
+  } catch (err) { toast(err.message, true); }
+});
+
+loadAll();
+</script>
+</body>
+</html>

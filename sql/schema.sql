@@ -1,0 +1,18 @@
+CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY AUTOINCREMENT, sku TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS marketplaces (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE NOT NULL, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS product_marketplace_ids (id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL REFERENCES products(id), marketplace_id INTEGER NOT NULL REFERENCES marketplaces(id), external_sku TEXT, UNIQUE(marketplace_id, external_sku));
+CREATE TABLE IF NOT EXISTS purchase_receipts (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, product_id INTEGER NOT NULL REFERENCES products(id), qty INTEGER NOT NULL CHECK(qty > 0), price_kopecks INTEGER NOT NULL CHECK(price_kopecks >= 0), remaining_qty INTEGER NOT NULL DEFAULT 0 CHECK(remaining_qty >= 0));
+CREATE TABLE IF NOT EXISTS sales (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, marketplace_id INTEGER NOT NULL REFERENCES marketplaces(id), product_id INTEGER NOT NULL REFERENCES products(id), qty INTEGER NOT NULL CHECK(qty > 0), price_kopecks INTEGER NOT NULL CHECK(price_kopecks >= 0), external_id TEXT, status TEXT DEFAULT 'completed');
+CREATE TABLE IF NOT EXISTS returns (id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id INTEGER REFERENCES sales(id), date TEXT NOT NULL, product_id INTEGER NOT NULL REFERENCES products(id), qty INTEGER NOT NULL CHECK(qty > 0));
+CREATE TABLE IF NOT EXISTS fifo_allocations (id INTEGER PRIMARY KEY AUTOINCREMENT, sale_id INTEGER NOT NULL REFERENCES sales(id), receipt_id INTEGER NOT NULL REFERENCES purchase_receipts(id), qty INTEGER NOT NULL CHECK(qty > 0), cost_kopecks INTEGER NOT NULL CHECK(cost_kopecks >= 0));
+CREATE TABLE IF NOT EXISTS financial_operations (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, amount_kopecks INTEGER NOT NULL, marketplace_id INTEGER REFERENCES marketplaces(id), product_id INTEGER REFERENCES products(id), sale_id INTEGER REFERENCES sales(id), date TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS raw_events (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, event_type TEXT NOT NULL, payload_json TEXT NOT NULL, content_hash TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), processed INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sync_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, started_at TEXT NOT NULL DEFAULT (datetime('now')), finished_at TEXT, status TEXT DEFAULT 'running', records_fetched INTEGER DEFAULT 0, records_processed INTEGER DEFAULT 0, error_message TEXT);
+CREATE INDEX IF NOT EXISTS idx_receipts_product_date ON purchase_receipts(product_id, date);
+CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(date);
+CREATE INDEX IF NOT EXISTS idx_sales_product_date ON sales(product_id, date);
+CREATE INDEX IF NOT EXISTS idx_fifo_sale ON fifo_allocations(sale_id);
+CREATE INDEX IF NOT EXISTS idx_fifo_receipt ON fifo_allocations(receipt_id);
+CREATE INDEX IF NOT EXISTS idx_finops_date ON financial_operations(date);
+CREATE INDEX IF NOT EXISTS idx_finops_sale ON financial_operations(sale_id);
+CREATE INDEX IF NOT EXISTS idx_finops_product ON financial_operations(product_id, date);
